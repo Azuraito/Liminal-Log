@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Liminal Log</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & Babel -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Google Fonts for Tri-Style Engine -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #0E0F14;
+      --bg-card: rgba(23, 25, 34, 0.84);
+      --font-head: 'Space Grotesk', sans-serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    body.style-vector {
+      --font-head: 'Space Grotesk', sans-serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    body.style-painterly {
+      --font-head: 'Fraunces', serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    body.style-pixel {
+      --font-head: 'Press Start 2P', monospace;
+      --font-body: 'Silkscreen', monospace;
+      --font-mono: 'Silkscreen', monospace;
+      image-rendering: pixelated;
+    }
+    body.style-pixel .ll-card {
+      border-radius: 0px !important;
+      border-width: 2px !important;
+    }
+    body {
+      margin: 0;
+      background: var(--bg-app);
+      color: #F0ECE1;
+      font-family: var(--font-body);
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .ll-card {
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(14px);
+    }
+    .grain-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      opacity: 0.06;
+      background-image: radial-gradient(rgba(255,255,255,0.6) 1px, transparent 0);
+      background-size: 4px 4px;
+    }
+    .scanline-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 41;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.18) 0px,
+        rgba(0, 0, 0, 0.18) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+    @keyframes crtGlitch {
+      0% { filter: hue-rotate(0deg) contrast(1); transform: scale(1); opacity: 0; }
+      35% { filter: hue-rotate(90deg) contrast(1.8); transform: scale(1.02) skewX(4deg); opacity: 0.9; background: rgba(92, 225, 230, 0.25); }
+      70% { filter: hue-rotate(-60deg) contrast(1.4); transform: scale(0.99) skewX(-2deg); opacity: 0.6; background: rgba(255, 77, 109, 0.2); }
+      100% { filter: hue-rotate(0deg) contrast(1); transform: scale(1); opacity: 0; }
+    }
+    .glitch-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+      animation: crtGlitch 0.32s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="style-vector">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // --- 50 WORLDS (40 LIMINAL/DREAMCORE/BACKROOMS/SEASONS + 10 NEGATIVE WIKI LEVELS) ---
+    const WORLDS = {
+      // Main / Core
+      cosmos: { id: 'cosmos', name: 'Cosmos', subtitle: 'Nebulae & stars', skyTop: '#0B0D21', skyBot: '#1E1B4B', accent: '#4FF2C2', door: '#FFF6D6' },
+      koi: { id: 'koi', name: 'Koi Pond', subtitle: 'Lily pads & ripples', skyTop: '#133C3E', skyBot: '#1F4A4C', accent: '#F26430', door: '#FFE8B3' },
+      yellow_halls: { id: 'yellow_halls', name: 'Yellow Halls', subtitle: 'Level 0 • Damp carpet', skyTop: '#5E5329', skyBot: '#9B8945', accent: '#F4DF82', door: '#5CE1E6' },
+      pool_rooms: { id: 'pool_rooms', name: 'Pool Rooms', subtitle: 'Level 37 • Aqua tiles', skyTop: '#1C5C68', skyBot: '#6CC2C8', accent: '#A8F0F4', door: '#FFFFFF' },
+      motion_hills: { id: 'motion_hills', name: 'Motion Hills', subtitle: 'Level 94 • Dreamcore', skyTop: '#4E89B8', skyBot: '#76A87E', accent: '#FDF8E1', door: '#FFFFFF' },
+      hotel_courtyard: { id: 'hotel_courtyard', name: 'Hotel Courtyard', subtitle: 'Level 188 • Windows', skyTop: '#1F2937', skyBot: '#4B5563', accent: '#FCD34D', door: '#FDE68A' },
+      night_city: { id: 'night_city', name: 'Night City', subtitle: 'Level 11 • Foggy lights', skyTop: '#0B1320', skyBot: '#1E3A3A', accent: '#34D399', door: '#A7F3D0' },
+      neon_laundromat: { id: 'neon_laundromat', name: 'Neon Laundromat', subtitle: 'Bioluminescent plants', skyTop: '#0F172A', skyBot: '#1E1B4B', accent: '#F43F5E', door: '#2DD4BF' },
+      flooded_tv: { id: 'flooded_tv', name: 'Flooded TV Room', subtitle: 'CRT glow on water', skyTop: '#0B1A1F', skyBot: '#1E3D42', accent: '#7DD3FC', door: '#BAE6FD' },
+      overgrown_atrium: { id: 'overgrown_atrium', name: 'Overgrown Atrium', subtitle: 'Vines & sunlit stairs', skyTop: '#1D3326', skyBot: '#4E6E52', accent: '#D9F99D', door: '#FEF9C3' },
+      sunset_mall: { id: 'sunset_mall', name: 'Sunset Mall', subtitle: 'Skylights & reflections', skyTop: '#4A2538', skyBot: '#C06C84', accent: '#F8B195', door: '#FFE8B3' },
+      pastel_bus: { id: 'pastel_bus', name: 'Pastel Bus Stop', subtitle: 'Giant pink clouds', skyTop: '#314473', skyBot: '#B482A8', accent: '#FBCFE8', door: '#FFF6D6' },
+      ball_pit: { id: 'ball_pit', name: 'Ball Pit Arcade', subtitle: 'Stars & glowing orbs', skyTop: '#1B1633', skyBot: '#382B5F', accent: '#FDE047', door: '#F472B6' },
+      red_carousel: { id: 'red_carousel', name: 'Red Carousel', subtitle: 'Crimson carnival', skyTop: '#38090D', skyBot: '#7F1D1D', accent: '#FCA5A5', door: '#FEF08A' },
+      // Extra Screenshot-Inspired Worlds
+      daisy_train: { id: 'daisy_train', name: 'Daisy Train', subtitle: 'Meadow inside a subway', skyTop: '#243B2E', skyBot: '#6B8F71', accent: '#FEF08A', door: '#E0F2FE' },
+      blue_lab: { id: 'blue_lab', name: 'Blue Computer Lab', subtitle: 'CRT glow at 3am', skyTop: '#0D1B3E', skyBot: '#1D4ED8', accent: '#93C5FD', door: '#FFFFFF' },
+      eye_ocean: { id: 'eye_ocean', name: 'Eye Ocean', subtitle: 'Weirdcore watching sea', skyTop: '#164E63', skyBot: '#38BDF8', accent: '#F0F9FF', door: '#BAE6FD' },
+      lawn_clock: { id: 'lawn_clock', name: 'Giant Lawn Clock', subtitle: 'Waiting chairs', skyTop: '#2E3A2F', skyBot: '#728C69', accent: '#F5F5F4', door: '#FEF3C7' },
+      checker_hall: { id: 'checker_hall', name: 'Checkered Mirror Hall', subtitle: 'Endless pillars', skyTop: '#18181B', skyBot: '#3F3F46', accent: '#E4E4E7', door: '#A855F7' },
+      mushroom_village: { id: 'mushroom_village', name: 'Mushroom Village', subtitle: 'Glowing rain street', skyTop: '#111827', skyBot: '#064E3B', accent: '#6EE7B7', door: '#FDE68A' },
+      duck_river: { id: 'duck_river', name: 'Rubber Duck River', subtitle: 'Pink checkered stream', skyTop: '#4A1D4E', skyBot: '#DB2777', accent: '#FDE047', door: '#FBCFE8' },
+      sky_swings: { id: 'sky_swings', name: 'Pastel Sky Swings', subtitle: 'Above the clouds', skyTop: '#3B82F6', skyBot: '#C4B5FD', accent: '#FEF08A', door: '#FFFFFF' },
+      cat_arcade: { id: 'cat_arcade', name: 'Cat Arcade', subtitle: 'Midnight claw machines', skyTop: '#122620', skyBot: '#2C5348', accent: '#F59E0B', door: '#6EE7B7' },
+      red_key_maze: { id: 'red_key_maze', name: 'Red Key Maze', subtitle: 'Crimson strings', skyTop: '#450A0A', skyBot: '#991B1B', accent: '#FCA5A5', door: '#FEF08A' },
+      void_house: { id: 'void_house', name: 'Void House', subtitle: 'Pink cottage on the cliff', skyTop: '#1E293B', skyBot: '#475569', accent: '#F9A8D4', door: '#E2E8F0' },
+      alone_arch: { id: 'alone_arch', name: 'Alone Archway', subtitle: 'Faux sky ceiling', skyTop: '#1D4ED8', skyBot: '#F472B6', accent: '#FDE047', door: '#FFFFFF' },
+      // 10 New Bonus Worlds (60 Total!)
+      sky_library: { id: 'sky_library', name: 'Sky Library', subtitle: 'Floating shelves in clouds', skyTop: '#1E3A8A', skyBot: '#93C5FD', accent: '#FDE68A', door: '#FFFFFF' },
+      floating_stairs: { id: 'floating_stairs', name: 'Floating Stairway', subtitle: 'Steps to nowhere', skyTop: '#312E81', skyBot: '#818CF8', accent: '#E0E7FF', door: '#FDE047' },
+      neon_aquarium: { id: 'neon_aquarium', name: 'Neon Aquarium', subtitle: 'Glowing jellyfish tunnel', skyTop: '#082F49', skyBot: '#0284C7', accent: '#67E8F9', door: '#F0ABFC' },
+      glass_greenhouse: { id: 'glass_greenhouse', name: 'Glass Greenhouse', subtitle: 'Warm mist & ferns', skyTop: '#064E3B', skyBot: '#10B981', accent: '#D9F99D', door: '#FEF9C3' },
+      candy_arcade: { id: 'candy_arcade', name: 'Candy Arcade', subtitle: 'Pastel CRT glow', skyTop: '#701A75', skyBot: '#E879F9', accent: '#FEF08A', door: '#67E8F9' },
+      echo_lighthouse: { id: 'echo_lighthouse', name: 'Echo Lighthouse', subtitle: 'Beam over quiet sea', skyTop: '#0F172A', skyBot: '#1E293B', accent: '#FDE047', door: '#FFFFFF' },
+      velvet_cinema: { id: 'velvet_cinema', name: 'Velvet Cinema', subtitle: 'Empty midnight theater', skyTop: '#3B0712', skyBot: '#881337', accent: '#FBBF24', door: '#FECDD3' },
+      starlight_diner: { id: 'starlight_diner', name: 'Starlight Diner', subtitle: '24h neon booth', skyTop: '#090D16', skyBot: '#312E81', accent: '#F472B6', door: '#67E8F9' },
+      foggy_pier: { id: 'foggy_pier', name: 'Foggy Pier', subtitle: 'Wooden planks in mist', skyTop: '#1E293B', skyBot: '#64748B', accent: '#E2E8F0', door: '#FDE68A' },
+      lantern_alley: { id: 'lantern_alley', name: 'Lantern Alley', subtitle: 'Warm glowing rain', skyTop: '#1C1917', skyBot: '#44403C', accent: '#FB923C', door: '#FEF08A' },
+      // Seasons & Classics
+      spring: { id: 'spring', name: 'Spring Meadow', subtitle: 'Morning dew', skyTop: '#60A5FA', skyBot: '#A7F3D0', accent: '#FEF08A', door: '#FFFFFF' },
+      summer: { id: 'summer', name: 'Summer Shore', subtitle: 'Sunlit waves', skyTop: '#0284C7', skyBot: '#38BDF8', accent: '#FDE047', door: '#FFFBEB' },
+      autumn: { id: 'autumn', name: 'Autumn Path', subtitle: 'Amber leaves', skyTop: '#431407', skyBot: '#B45309', accent: '#FCD34D', door: '#FFEDD5' },
+      winter: { id: 'winter', name: 'Winter Silence', subtitle: 'Blue snow dusk', skyTop: '#0F172A', skyBot: '#334155', accent: '#BAE6FD', door: '#FFFFFF' },
+      sakura: { id: 'sakura', name: 'Sakura Drift', subtitle: 'Floating petals', skyTop: '#831843', skyBot: '#F472B6', accent: '#FCE7F3', door: '#FFF1F2' },
+      halloween: { id: 'halloween', name: 'Halloween Lane', subtitle: 'Warm jack-o-lanterns', skyTop: '#1E1B4B', skyBot: '#581C87', accent: '#FB923C', door: '#FDE047' },
+      rainy_day: { id: 'rainy_day', name: 'Rainy Window', subtitle: 'Soft gray clouds', skyTop: '#1F2937', skyBot: '#4B5563', accent: '#93C5FD', door: '#E5E7EB' },
+      festive_village: { id: 'festive_village', name: 'Festive Village', subtitle: 'Warm glowing cabins', skyTop: '#0F172A', skyBot: '#1E3A8A', accent: '#FDE047', door: '#FCA5A5' },
+      empty_mall: { id: 'empty_mall', name: 'Empty Mall', subtitle: 'After closing', skyTop: '#1F2937', skyBot: '#6B7280', accent: '#F9A8D4', door: '#5EEAD4' },
+      night_playground: { id: 'night_playground', name: 'Night Playground', subtitle: 'Sodium lamps', skyTop: '#090D16', skyBot: '#1E293B', accent: '#F59E0B', door: '#FEF3C7' },
+      school_corridor: { id: 'school_corridor', name: 'School Corridor', subtitle: 'Golden hour dust', skyTop: '#451A03', skyBot: '#92400E', accent: '#FCD34D', door: '#FFFFFF' },
+      lone_station: { id: 'lone_station', name: 'Lone Train Station', subtitle: 'Midnight platform', skyTop: '#0C0A09', skyBot: '#292524', accent: '#38BDF8', door: '#FDE68A' },
+      endless_suburbs: { id: 'endless_suburbs', name: 'Endless Suburbs', subtitle: 'Identical pastel lawns', skyTop: '#60A5FA', skyBot: '#93C5FD', accent: '#86EFAC', door: '#FEF9C3' },
+      parking_garage: { id: 'parking_garage', name: 'Parking Garage', subtitle: 'Level B4 concrete', skyTop: '#111827', skyBot: '#374151', accent: '#34D399', door: '#F87171' },
+      // 10 NEGATIVE WIKI LEVELS
+      neg_run: { id: 'neg_run', name: 'Level ! — Run', subtitle: 'Crimson hospital hall', skyTop: '#2A0005', skyBot: '#7F1D1D', accent: '#FF4D6D', door: '#FEE2E2' },
+      neg_void: { id: 'neg_void', name: 'The Void', subtitle: 'Endless dark fall', skyTop: '#000000', skyBot: '#09090B', accent: '#62FF8E', door: '#FFFFFF' },
+      neg_0: { id: 'neg_0', name: 'Level -0', subtitle: 'Broken monochrome', skyTop: '#0A0A0A', skyBot: '#262626', accent: '#D4D4D8', door: '#FAFAFA' },
+      neg_1: { id: 'neg_1', name: 'Level -1', subtitle: 'Greyscale corridor', skyTop: '#111111', skyBot: '#27272A', accent: '#94A3B8', door: '#E2E8F0' },
+      neg_2: { id: 'neg_2', name: 'Level -2', subtitle: 'Overflowing dark pipes', skyTop: '#050811', skyBot: '#1E293B', accent: '#38BDF8', door: '#FCA5A5' },
+      neg_4: { id: 'neg_4', name: 'Level -4', subtitle: 'Rotten crimson forest', skyTop: '#1A0308', skyBot: '#4C0519', accent: '#FB7185', door: '#FECDD3' },
+      neg_33: { id: 'neg_33', name: 'Level -33', subtitle: 'Abyssal dark pool', skyTop: '#020B12', skyBot: '#0C4A6E', accent: '#22D3EE', door: '#FFFFFF' },
+      neg_100: { id: 'neg_100', name: 'Level -100', subtitle: 'Silent whiteout', skyTop: '#1E293B', skyBot: '#475569', accent: '#E0F2FE', door: '#FFFFFF' },
+      neg_250: { id: 'neg_250', name: 'Level -250', subtitle: 'Ash & ember cavern', skyTop: '#1C0A00', skyBot: '#431407', accent: '#FB923C', door: '#FED7AA' },
+      neg_922: { id: 'neg_922', name: 'Level -922337...', subtitle: 'Glitch stairwell', skyTop: '#090014', skyBot: '#2E1065', accent: '#C084FC', door: '#5CE1E6' },
+      // Classic Backrooms Wiki Levels (Expanding to 100+ Total Themes!)
+      wiki_1: { id: 'wiki_1', name: 'Level 1', subtitle: 'Habitable Zone • Warehouse', skyTop: '#1F242B', skyBot: '#4B5563', accent: '#E2E8F0', door: '#34D399' },
+      wiki_2: { id: 'wiki_2', name: 'Level 2', subtitle: 'Pipe Dreams • Steam vents', skyTop: '#1C1917', skyBot: '#44403C', accent: '#FB923C', door: '#FDE047' },
+      wiki_3: { id: 'wiki_3', name: 'Level 3', subtitle: 'Electrical Station', skyTop: '#111827', skyBot: '#374151', accent: '#FACC15', door: '#60A5FA' },
+      wiki_4: { id: 'wiki_4', name: 'Level 4', subtitle: 'Abandoned Office', skyTop: '#334155', skyBot: '#94A3B8', accent: '#F1F5F9', door: '#7DD3FC' },
+      wiki_5: { id: 'wiki_5', name: 'Level 5', subtitle: 'Terror Hotel • 1920s', skyTop: '#3B1D0E', skyBot: '#7C2D12', accent: '#FCD34D', door: '#FEF3C7' },
+      wiki_6: { id: 'wiki_6', name: 'Level 6', subtitle: 'Lights Out • Pitch dark', skyTop: '#000000', skyBot: '#09090B', accent: '#52525B', door: '#A1A1AA' },
+      wiki_7: { id: 'wiki_7', name: 'Level 7', subtitle: 'Thalassophobia • Deep sea', skyTop: '#020617', skyBot: '#0F172A', accent: '#38BDF8', door: '#E0F2FE' },
+      wiki_8: { id: 'wiki_8', name: 'Level 8', subtitle: 'Cave System • Damp rock', skyTop: '#1C1917', skyBot: '#292524', accent: '#A8A29E', door: '#FDE68A' },
+      wiki_9: { id: 'wiki_9', name: 'Level 9', subtitle: 'Darkened Suburbs', skyTop: '#090D16', skyBot: '#1E293B', accent: '#93C5FD', door: '#FEF08A' },
+      wiki_10: { id: 'wiki_10', name: 'Level 10', subtitle: 'Field of Wheat', skyTop: '#60A5FA', skyBot: '#D4B45A', accent: '#FEF08A', door: '#FFFFFF' },
+      wiki_12: { id: 'wiki_12', name: 'Level 12', subtitle: 'Matrix • White room', skyTop: '#334155', skyBot: '#CBD5E1', accent: '#FFFFFF', door: '#0F172A' },
+      wiki_13: { id: 'wiki_13', name: 'Level 13', subtitle: 'Infinite Apartments', skyTop: '#1F2937', skyBot: '#64748B', accent: '#FDE68A', door: '#F472B6' },
+      wiki_14: { id: 'wiki_14', name: 'Level 14', subtitle: 'Paradise • Crimson fog', skyTop: '#450A0A', skyBot: '#7F1D1D', accent: '#FCA5A5', door: '#FFFFFF' },
+      wiki_15: { id: 'wiki_15', name: 'Level 15', subtitle: 'Futuristic Halls', skyTop: '#0F172A', skyBot: '#1E3A8A', accent: '#38BDF8', door: '#E0F2FE' },
+      wiki_18: { id: 'wiki_18', name: 'Level 18', subtitle: 'Memories • Toy room', skyTop: '#3B0764', skyBot: '#A855F7', accent: '#FDE047', door: '#FBCFE8' },
+      wiki_19: { id: 'wiki_19', name: 'Level 19', subtitle: 'Attic • Dusty beams', skyTop: '#292524', skyBot: '#57534E', accent: '#FCD34D', door: '#FFFFFF' },
+      wiki_20: { id: 'wiki_20', name: 'Level 20', subtitle: 'Warehouse • Crates', skyTop: '#1C1917', skyBot: '#44403C', accent: '#FBBF24', door: '#A7F3D0' },
+      wiki_23: { id: 'wiki_23', name: 'Level 23', subtitle: 'Petrified Garden', skyTop: '#14532D', skyBot: '#365314', accent: '#BEF264', door: '#FEF9C3' },
+      wiki_26: { id: 'wiki_26', name: 'Level 26', subtitle: 'Otherworldly • Neon', skyTop: '#09090B', skyBot: '#3B0764', accent: '#E879F9', door: '#67E8F9' },
+      wiki_27: { id: 'wiki_27', name: 'Level 27', subtitle: 'Bunker • Wood paneling', skyTop: '#451A03', skyBot: '#78350F', accent: '#FDE68A', door: '#FFFFFF' },
+      wiki_28: { id: 'wiki_28', name: 'Level 28', subtitle: 'Stormstone Keep', skyTop: '#0F172A', skyBot: '#475569', accent: '#94A3B8', door: '#38BDF8' },
+      wiki_31: { id: 'wiki_31', name: 'Level 31', subtitle: 'Roller Rink • 80s carpet', skyTop: '#1E1B4B', skyBot: '#701A75', accent: '#22D3EE', door: '#F472B6' },
+      wiki_32: { id: 'wiki_32', name: 'Level 32', subtitle: 'Forest of Skeletons', skyTop: '#18181B', skyBot: '#3F3F46', accent: '#E4E4E7', door: '#FDE047' },
+      wiki_33: { id: 'wiki_33', name: 'Level 33', subtitle: 'Infinite Mall • Ruined', skyTop: '#1F2937', skyBot: '#374151', accent: '#86EFAC', door: '#FDE68A' },
+      wiki_34: { id: 'wiki_34', name: 'Level 34', subtitle: 'Sewers • Dim tunnels', skyTop: '#064E3B', skyBot: '#1E293B', accent: '#6EE7B7', door: '#FFFFFF' },
+      wiki_35: { id: 'wiki_35', name: 'Level 35', subtitle: 'Empty Parking Deck', skyTop: '#111827', skyBot: '#4B5563', accent: '#F59E0B', door: '#38BDF8' },
+      wiki_36: { id: 'wiki_36', name: 'Level 36', subtitle: 'Infinite Airport', skyTop: '#1E293B', skyBot: '#64748B', accent: '#FDE047', door: '#FFFFFF' },
+      wiki_39: { id: 'wiki_39', name: 'Level 39', subtitle: 'Enchanted Forest', skyTop: '#064E3B', skyBot: '#059669', accent: '#A7F3D0', door: '#FEF08A' },
+      wiki_40: { id: 'wiki_40', name: 'Level 40', subtitle: 'Roller Rockin Pizza', skyTop: '#312E81', skyBot: '#BE185D', accent: '#67E8F9', door: '#FDE047' },
+      wiki_43: { id: 'wiki_43', name: 'Level 43', subtitle: 'Water World • Catwalks', skyTop: '#0C4A6E', skyBot: '#0284C7', accent: '#BAE6FD', door: '#FFFFFF' },
+      wiki_48: { id: 'wiki_48', name: 'Level 48', subtitle: 'Sunset Beach', skyTop: '#4A1D4E', skyBot: '#F97316', accent: '#FDE047', door: '#FEF3C7' },
+      wiki_52: { id: 'wiki_52', name: 'Level 52', subtitle: 'School Halls • Quiet', skyTop: '#1E3A8A', skyBot: '#60A5FA', accent: '#FEF08A', door: '#FFFFFF' },
+      wiki_63: { id: 'wiki_63', name: 'Level 63', subtitle: 'Tranquility • Pastel towers', skyTop: '#312E81', skyBot: '#C084FC', accent: '#FBCFE8', door: '#FFFFFF' },
+      wiki_69: { id: 'wiki_69', name: 'Level 69', subtitle: 'Road of Affliction', skyTop: '#09090B', skyBot: '#27272A', accent: '#F87171', door: '#FDE047' },
+      wiki_97: { id: 'wiki_97', name: 'Level 97', subtitle: 'The Lighthouse', skyTop: '#0F172A', skyBot: '#334155', accent: '#FDE047', door: '#BAE6FD' },
+      wiki_154: { id: 'wiki_154', name: 'Level 154', subtitle: 'Laser Tag Arcade', skyTop: '#090D16', skyBot: '#4C1D95', accent: '#4FF2C2', door: '#F472B6' },
+      wiki_hub: { id: 'wiki_hub', name: 'The Hub', subtitle: 'Central tunnel & doors', skyTop: '#111827', skyBot: '#374151', accent: '#FCD34D', door: '#5CE1E6' },
+      wiki_snack: { id: 'wiki_snack', name: 'The Snackrooms', subtitle: 'Level 6.1 • Cozy cafe', skyTop: '#451A03', skyBot: '#92400E', accent: '#FDE68A', door: '#FFFFFF' },
+      wiki_kitty: { id: 'wiki_kitty', name: 'Level 974', subtitle: "Kitty's House • Pink", skyTop: '#831843', skyBot: '#F472B6', accent: '#FCE7F3', door: '#FFFFFF' },
+      wiki_front: { id: 'wiki_front', name: 'The Frontrooms', subtitle: 'Warm golden sunset', skyTop: '#1E3A8A', skyBot: '#F59E0B', accent: '#FEF08A', door: '#FFFFFF' },
+      wiki_fun: { id: 'wiki_fun', name: 'Level Fun =)', subtitle: 'Balloons & confetti', skyTop: '#701A75', skyBot: '#EC4899', accent: '#FDE047', door: '#67E8F9' },
+      wiki_shady: { id: 'wiki_shady', name: 'The Shady Grey', subtitle: 'Drained monochrome', skyTop: '#18181B', skyBot: '#52525B', accent: '#E4E4E7', door: '#FFFFFF' },
+      wiki_glow: { id: 'wiki_glow', name: 'Glowfolk Valley', subtitle: 'Bioluminescent dusk', skyTop: '#064E3B', skyBot: '#0F766E', accent: '#5EEAD4', door: '#FDE68A' },
+      wiki_blue: { id: 'wiki_blue', name: 'Blue Channel', subtitle: 'Endless static sky', skyTop: '#172554', skyBot: '#2563EB', accent: '#93C5FD', door: '#FFFFFF' },
+      wiki_crimson: { id: 'wiki_crimson', name: 'Crimson Forest', subtitle: 'Red autumn fog', skyTop: '#450A0A', skyBot: '#991B1B', accent: '#FCA5A5', door: '#FEF3C7' },
+    };
+
+    const LIMINAL_PROPS = [
+      'Almond Water', 'Granola Bar', 'Static TV', 'Rubber Ducks', 'Flamingo Floaty',
+      'Balloons', 'Exit Sign', 'Wet Floor Sign', 'Plastic Lawn Chair', 'Fluorescent Hum',
+      'Rotary Phone', 'VHS Tape', 'Shopping Cart', 'Vending Machine', 'Mystery Door',
+      'Party Confetti', 'Damp Carpet', 'Arcade Cabinet', 'Traffic Cone', 'Glowing Exit',
+    ];
+    const SURVIVAL_CLASSES = ['Class 0 (Safe)', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class Habitable', 'Class Deadzone'];
+    const SPARK_PROMPTS = [
+      'What happens if you sit on the plastic chair for 10 minutes?',
+      'A humming sound comes from behind the glowing exit door.',
+      'The carpet feels dry near the vending machine, damp everywhere else.',
+      'Someone left a half-empty bottle of Almond Water on a static TV.',
+    ];
+
+    const BACKROOMS_LEVELS = [
+      'yellow_halls', 'pool_rooms', 'motion_hills', 'hotel_courtyard', 'night_city',
+      'neon_laundromat', 'flooded_tv', 'overgrown_atrium', 'sunset_mall', 'pastel_bus',
+      'ball_pit', 'red_carousel', 'daisy_train', 'blue_lab', 'eye_ocean', 'lawn_clock',
+      'checker_hall', 'mushroom_village', 'duck_river', 'sky_swings', 'cat_arcade',
+      'red_key_maze', 'void_house', 'alone_arch', 'empty_mall', 'night_playground',
+      'school_corridor', 'lone_station', 'endless_suburbs', 'parking_garage',
+      'sky_library', 'floating_stairs', 'neon_aquarium', 'glass_greenhouse', 'candy_arcade',
+      'echo_lighthouse', 'velvet_cinema', 'starlight_diner', 'foggy_pier', 'lantern_alley',
+    ];
+    const NEGATIVE_LEVELS = [
+      'neg_run', 'neg_void', 'neg_0', 'neg_1', 'neg_2', 'neg_4', 'neg_33', 'neg_100', 'neg_250', 'neg_922',
+    ];
+
+    const SMILEY_QUOTES = [
+      "Even in the dark halls, I'm keeping the exit light on for you.",
+      "Bad days don't erase your level progress. Vent it out here.",
+      "No need to smile back today. Just breathe.",
+      "You survived every rough level before this one.",
+      "Sit in the dark for a minute. I've got watch duty.",
+    ];
+
+    // --- ORIGINAL CHIBI COMPANIONS PER WORLD TYPE ---
+    const COMPANIONS = {
+      gigglebulb: {
+        id: 'gigglebulb',
+        name: 'Gigglebulb',
+        role: 'Lightbulb Bug',
+        color: '#FDE047',
+        quotes: [
+          'Hum... the fluorescent lights sound friendly today.',
+          'One tiny task at a time keeps my filament warm.',
+          'Take a sip of water. Even bugs need coolant.',
+        ],
+      },
+      mopsy: {
+        id: 'mopsy',
+        name: 'Mopsy',
+        role: 'Swim-Ring Ghost',
+        color: '#67E8F9',
+        quotes: [
+          'Float gently today. The pool is warm.',
+          'Ripples fade, but your progress stays.',
+          'Splash! That task is officially behind you.',
+        ],
+      },
+      stiltbean: {
+        id: 'stiltbean',
+        name: 'Stiltbean',
+        role: 'Rain-Boot Bean',
+        color: '#86EFAC',
+        quotes: [
+          'Tip-tap in the rain. No need to rush.',
+          'I found a cozy leaf for you to rest under.',
+          'Long legs, small steps. We will get there.',
+        ],
+      },
+      peepuff: {
+        id: 'peepuff',
+        name: 'Peepuff',
+        role: 'One-Eyed Cloud',
+        color: '#FBCFE8',
+        quotes: [
+          'Head in the clouds? That is a valid place to be.',
+          'Soft skies ahead, I blinked and checked.',
+          'You are allowed to take up quiet space today.',
+        ],
+      },
+      dozedoor: {
+        id: 'dozedoor',
+        name: 'Dozedoor',
+        role: 'Yawning Star Door',
+        color: '#C4B5FD',
+        quotes: [
+          'Yawn... every finished task opens me a little wider.',
+          'I hold a pocket of quiet stars just for you.',
+          'No guilt if I stay half-shut today. Tomorrow is a new hallway.',
+        ],
+      },
+      nebby: {
+        id: 'nebby',
+        name: 'Nebby',
+        role: 'Galaxy Jelly',
+        color: '#4FF2C2',
+        quotes: [
+          'Drifting through nebulae with you feels peaceful.',
+          'Your completed tasks look like tiny constellations.',
+          'Breathe in starlight, breathe out static.',
+        ],
+      },
+      scribblet: {
+        id: 'scribblet',
+        name: 'Scribblet',
+        role: 'Yarn Tangle',
+        color: '#E4E4E7',
+        quotes: [
+          'Thoughts feeling tangled? Just pull one thread.',
+          'I like the quiet hum of old monitors.',
+          'It is okay to be a little weirdcore today.',
+        ],
+      },
+      grinlet: {
+        id: 'grinlet',
+        name: 'Grinlet',
+        role: 'Glowing Corner Smile',
+        color: '#FCA5A5',
+        quotes: [
+          'Peeking out to say you are doing enough.',
+          'The dark corners are softer when you sit with them.',
+          'Quiet victory: you showed up.',
+        ],
+      },
+    };
+
+    function getCompanionForWorld(worldId, isNegative) {
+      if (isNegative) return null; // Smiley takes over in Negative Mode
+      if (['cosmos'].includes(worldId)) return COMPANIONS.nebby;
+      if (['pool_rooms', 'koi', 'duck_river', 'eye_ocean'].includes(worldId)) return COMPANIONS.mopsy;
+      if (['overgrown_atrium', 'daisy_train', 'mushroom_village', 'rainy_day', 'spring', 'autumn'].includes(worldId)) return COMPANIONS.stiltbean;
+      if (['motion_hills', 'pastel_bus', 'sky_swings', 'sunset_mall', 'sakura'].includes(worldId)) return COMPANIONS.peepuff;
+      if (['yellow_halls', 'blue_lab', 'neon_laundromat', 'ball_pit', 'cat_arcade'].includes(worldId)) return COMPANIONS.gigglebulb;
+      if (['checker_hall', 'flooded_tv', 'lawn_clock', 'void_house', 'alone_arch'].includes(worldId)) return COMPANIONS.scribblet;
+      if (['red_carousel', 'red_key_maze', 'halloween', 'night_city', 'night_playground'].includes(worldId)) return COMPANIONS.grinlet;
+      return COMPANIONS.dozedoor;
+    }
+
+    function ChibiCompanionCard({ companion, quoteIdx, onTap }) {
+      if (!companion) return null;
+      const quote = companion.quotes[quoteIdx % companion.quotes.length];
+      return (
+        <button
+          onClick={onTap}
+          className="flex items-center gap-3 p-3 rounded-2xl bg-black/45 border border-white/15 text-left w-full active:scale-[0.99] transition-transform"
+        >
+          <div className="w-12 h-12 shrink-0 flex items-center justify-center rounded-full bg-black/40 border border-white/15">
+            <svg viewBox="0 0 64 64" className="w-9 h-9">
+              <circle cx="32" cy="34" r="18" fill={companion.color} opacity="0.22" />
+              <circle cx="32" cy="32" r="14" fill={companion.color} />
+              <circle cx="27" cy="30" r="2.2" fill="#0B0D14" />
+              <circle cx="37" cy="30" r="2.2" fill="#0B0D14" />
+              <path d="M27 37 Q32 41 37 37" fill="none" stroke="#0B0D14" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-mono uppercase tracking-wider" style={{ color: companion.color }}>
+              {companion.name} • {companion.role} • Tap for quote
+            </div>
+            <div className="text-xs text-white/90 leading-snug mt-0.5">{quote}</div>
+          </div>
+        </button>
+      );
+    }
+
+    const INITIAL_TASKS = [
+      { id: 1, title: 'Drink first glass of water', area: 'Health', done: true, top3: true, streak: 7, repeat: 'Daily', mins: 2 },
+      { id: 2, title: 'Sketch one dreamcore room', area: 'Play', done: false, top3: true, streak: 3, repeat: 'Mon/Wed/Fri', mins: 25 },
+      { id: 3, title: 'Deep study sprint', area: 'Study', done: false, top3: true, streak: 5, repeat: 'Daily', mins: 45 },
+      { id: 4, title: 'Clear desk & stretch', area: 'Health', done: false, top3: false, streak: 2, repeat: 'Daily', mins: 10 },
+    ];
+
+    const INITIAL_ARCHIVE = [
+      { id: 1, title: 'House of Leaves', type: 'Book', status: 'In Progress', story: 5, art: 5, fear: 5, spoiler: 'The hallway is 1/4 inch larger on the inside.', color: '#2B4C7E' },
+      { id: 2, title: 'The Backrooms (Found Footage)', type: 'Game', status: 'Finished', story: 4, art: 5, fear: 4, spoiler: 'Follow the exit signs, not the voices.', color: '#8C7B3B' },
+      { id: 3, title: 'Uzumaki', type: 'Manga', status: 'Finished', story: 5, art: 5, fear: 5, spoiler: 'The town is cursed by the spiral.', color: '#4A1D24' },
+    ];
+
+    const LIFE_AREAS = ['Health', 'Study', 'Work', 'Play'];
+    const AREA_COLORS = { Health: '#4FF2C2', Study: '#7DD3FC', Work: '#FDE047', Play: '#F472B6' };
+
+    function playSoftChime(freq = 520, dur = 0.16, muted = false) {
+      if (muted) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch {}
+    }
+
+    // --- CUTE RAINBOW-GLITCH SMILEY COMPONENT ---
+    function CuteSmiley({ quote, onTap }) {
+      return (
+        <button
+          onClick={onTap}
+          className="flex items-center gap-3 p-3 rounded-2xl bg-black/75 border border-white/15 text-left w-full active:scale-[0.99] transition-transform"
+        >
+          <div className="relative w-12 h-12 shrink-0 flex items-center justify-center rounded-full bg-black border border-white/10">
+            <svg viewBox="0 0 64 64" className="w-10 h-10">
+              {/* Chromatic glow eyes */}
+              <circle cx="22" cy="24" r="5" fill="#FF4D6D" opacity="0.6" />
+              <circle cx="23.5" cy="24" r="5" fill="#38BDF8" opacity="0.6" />
+              <circle cx="22.8" cy="24" r="3.6" fill="#FFFFFF" />
+              <circle cx="42" cy="24" r="5" fill="#FF4D6D" opacity="0.6" />
+              <circle cx="43.5" cy="24" r="5" fill="#38BDF8" opacity="0.6" />
+              <circle cx="42.8" cy="24" r="3.6" fill="#FFFFFF" />
+              {/* Cute rainbow grin */}
+              <path d="M16 36 Q32 52 48 36" fill="none" stroke="#FF4D6D" strokeWidth="4.5" strokeLinecap="round" opacity="0.7" />
+              <path d="M16 37.5 Q32 53.5 48 37.5" fill="none" stroke="#4FF2C2" strokeWidth="3.5" strokeLinecap="round" opacity="0.7" />
+              <path d="M16 36.8 Q32 52.8 48 36.8" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-pink-400">Smiley • Tap for comfort</div>
+            <div className="text-xs text-white/90 leading-snug mt-0.5">{quote}</div>
+          </div>
+        </button>
+      );
+    }
+
+    // --- LIVING SCENE CANVAS ---
+    function LivingSceneCanvas({ world, progress, calmMode, negativeMode, onTapScene }) {
+      const canvasRef = useRef(null);
+      const ripplesRef = useRef([]);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        let rafId;
+        let t = 0;
+
+        const resize = () => {
+          const rect = canvas.getBoundingClientRect();
+          canvas.width = Math.max(1, Math.floor(rect.width));
+          canvas.height = Math.max(1, Math.floor(rect.height));
+        };
+        resize();
+        window.addEventListener('resize', resize);
+
+        const draw = () => {
+          const w = canvas.width;
+          const h = canvas.height;
+          t += calmMode ? 0.004 : 0.018;
+
+          // Sky / Wall Gradient
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, world.skyTop);
+          grad.addColorStop(1, world.skyBot);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Floor horizon
+          const floorY = h * 0.72;
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.fillRect(0, floorY, w, h - floorY);
+
+          // Subtle floating particles / stars
+          ctx.fillStyle = world.accent;
+          for (let i = 0; i < 18; i++) {
+            const px = ((i * 73 + t * 14 * (i % 2 ? 1 : -1)) % w + w) % w;
+            const py = ((i * 41 + Math.sin(t + i) * 12) % (floorY - 10) + (floorY - 10)) % (floorY - 10);
+            ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(t + i));
+            ctx.beginPath();
+            ctx.arc(px, py, (i % 3) + 1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          // Proportional Exit Door
+          const doorW = Math.min(72, w * 0.16);
+          const doorH = Math.min(116, h * 0.48);
+          const doorX = w * 0.5 - doorW * 0.5;
+          const doorY = floorY - doorH;
+
+          // Glow spilling out of doorway
+          const openRatio = Math.max(0.05, Math.min(1, progress));
+          ctx.fillStyle = world.door;
+          ctx.globalAlpha = 0.2 + openRatio * 0.65;
+          ctx.fillRect(doorX, doorY, doorW, doorH);
+          ctx.globalAlpha = 1;
+
+          // Door leaf swinging open
+          ctx.fillStyle = negativeMode ? '#1A0508' : '#1E2430';
+          const leafW = doorW * (1 - openRatio * 0.85);
+          ctx.fillRect(doorX, doorY, leafW, doorH);
+          ctx.strokeStyle = world.accent;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(doorX, doorY, doorW, doorH);
+
+          // Mini EXIT sign
+          ctx.fillStyle = negativeMode ? '#FF4D6D' : world.accent;
+          ctx.fillRect(w * 0.5 - 16, doorY - 16, 32, 11);
+          ctx.fillStyle = '#09090B';
+          ctx.font = 'bold 7px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('EXIT', w * 0.5, doorY - 8);
+
+          // Tap Ripples
+          ripplesRef.current = ripplesRef.current.filter((r) => r.alpha > 0.02);
+          for (const r of ripplesRef.current) {
+            r.radius += calmMode ? 1.5 : 3.2;
+            r.alpha *= 0.94;
+            ctx.strokeStyle = world.accent;
+            ctx.globalAlpha = r.alpha;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+
+          rafId = requestAnimationFrame(draw);
+        };
+        draw();
+
+        return () => {
+          window.removeEventListener('resize', resize);
+          cancelAnimationFrame(rafId);
+        };
+      }, [world, progress, calmMode, negativeMode]);
+
+      const handlePointer = (e) => {
+        const rect = canvasRef.current.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        ripplesRef.current.push({ x, y, radius: 6, alpha: 0.9 });
+        onTapScene();
+      };
+
+      return (
+        <canvas
+          ref={canvasRef}
+          onClick={handlePointer}
+          className="w-full h-56 sm:h-64 block cursor-pointer rounded-2xl border border-white/10"
+        />
+      );
+    }
+
+    // --- MAIN APP ---
+    function App() {
+      const [activeTab, setActiveTab] = useState('home');
+      const [styleMode, setStyleMode] = useState('vector');
+      const [calmMode, setCalmMode] = useState(false);
+      const [muted, setMuted] = useState(false);
+      const [glitching, setGlitching] = useState(false);
+
+      const [autoDailyLevel, setAutoDailyLevel] = useState(true);
+      const [dailyOffset, setDailyOffset] = useState(0);
+      const [worldId, setWorldId] = useState('cosmos');
+      const [negativeMode, setNegativeMode] = useState(false);
+      const [negLevelIdx, setNegLevelIdx] = useState(0);
+      const [smileyIdx, setSmileyIdx] = useState(0);
+      const [companionQuoteIdx, setCompanionQuoteIdx] = useState(0);
+      const [journalMode, setJournalMode] = useState('normal'); // 'normal' | 'negative'
+      const [selectedDate, setSelectedDate] = useState(() => new Date());
+      const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const formattedSelectedDate = selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const daysInSelectedMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate();
+
+      // Hydration
+      const [drinkType, setDrinkType] = useState('almond');
+      const [waterCount, setWaterCount] = useState(() => {
+        try { return Number(localStorage.getItem('ll_water')) || 3; } catch { return 3; }
+      });
+      const [waterGoal, setWaterGoal] = useState(8);
+
+      // Mood & Gratitude
+      const [mood, setMood] = useState(4);
+      const [energy, setEnergy] = useState(70);
+      const [gratitude, setGratitude] = useState(['Cozy tea', 'Quiet room', 'Good music']);
+
+      // Tasks (LocalStorage)
+      const [tasks, setTasks] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ll_tasks');
+          return saved ? JSON.parse(saved) : INITIAL_TASKS;
+        } catch { return INITIAL_TASKS; }
+      });
+      const [taskFilter, setTaskFilter] = useState('All');
+      const [newTaskTitle, setNewTaskTitle] = useState('');
+      const [newTaskArea, setNewTaskArea] = useState('Study');
+      const [newTaskTop3, setNewTaskTop3] = useState(false);
+
+      // Worlds Gallery Search
+      const [worldSearch, setWorldSearch] = useState('');
+
+      // Custom Created Levels (LocalStorage)
+      const [customLevels, setCustomLevels] = useState(() => {
+        try { const saved = localStorage.getItem('ll_custom_levels'); return saved ? JSON.parse(saved) : []; } catch { return []; }
+      });
+      const [showCreator, setShowCreator] = useState(false);
+      const [cName, setCName] = useState('');
+      const [cSubtitle, setCSubtitle] = useState('');
+      const [cClass, setCClass] = useState(SURVIVAL_CLASSES[0]);
+      const [cSkyTop, setCSkyTop] = useState('#1E1B4B');
+      const [cSkyBot, setCSkyBot] = useState('#4C1D95');
+      const [cAccent, setCAccent] = useState('#4FF2C2');
+      const [cProps, setCProps] = useState(['Almond Water', 'Exit Sign']);
+      const [cPhoto, setCPhoto] = useState('');
+      const [cLore, setCLore] = useState('');
+      const [sparkPrompt, setSparkPrompt] = useState('');
+
+      // Level Field Notes (Wiki Research Log per world, LocalStorage)
+      const [fieldNotes, setFieldNotes] = useState(() => {
+        try { const saved = localStorage.getItem('ll_field_notes'); return saved ? JSON.parse(saved) : {}; } catch { return {}; }
+      });
+      const [showFieldNotes, setShowFieldNotes] = useState(false);
+
+      // Archive (LocalStorage)
+      const [archive, setArchive] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ll_archive');
+          return saved ? JSON.parse(saved) : INITIAL_ARCHIVE;
+        } catch { return INITIAL_ARCHIVE; }
+      });
+      const [archTitle, setArchTitle] = useState('');
+      const [archType, setArchType] = useState('Book');
+      const [archStatus, setArchStatus] = useState('In Progress');
+      const [archFear, setArchFear] = useState(3);
+      const [archSpoiler, setArchSpoiler] = useState('');
+      const [revealedSpoilers, setRevealedSpoilers] = useState({});
+
+      // Negative Journal (LocalStorage)
+      const [negEntries, setNegEntries] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ll_neg_entries');
+          return saved ? JSON.parse(saved) : [
+            { id: 1, date: 'Today', text: 'Feeling drained and a little overwhelmed, just letting it out in the dark corner.' },
+          ];
+        } catch {
+          return [{ id: 1, date: 'Today', text: 'Feeling drained and a little overwhelmed, just letting it out in the dark corner.' }];
+        }
+      });
+      const [negDraft, setNegDraft] = useState('');
+
+      // Standard Cozy Journal (LocalStorage)
+      const [stdEntries, setStdEntries] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ll_std_entries');
+          return saved ? JSON.parse(saved) : [
+            { id: 1, date: 'Today', text: 'Quiet evening setting up my new Liminal Log worlds. Everything feels cozy.' },
+          ];
+        } catch {
+          return [{ id: 1, date: 'Today', text: 'Quiet evening setting up my new Liminal Log worlds. Everything feels cozy.' }];
+        }
+      });
+      const [stdDraft, setStdDraft] = useState('');
+
+      useEffect(() => {
+        document.body.className = `style-${styleMode}`;
+      }, [styleMode]);
+      useEffect(() => { try { localStorage.setItem('ll_tasks', JSON.stringify(tasks)); } catch {} }, [tasks]);
+      useEffect(() => { try { localStorage.setItem('ll_archive', JSON.stringify(archive)); } catch {} }, [archive]);
+      useEffect(() => { try { localStorage.setItem('ll_neg_entries', JSON.stringify(negEntries)); } catch {} }, [negEntries]);
+      useEffect(() => { try { localStorage.setItem('ll_std_entries', JSON.stringify(stdEntries)); } catch {} }, [stdEntries]);
+      useEffect(() => { try { localStorage.setItem('ll_water', String(waterCount)); } catch {} }, [waterCount]);
+      useEffect(() => { try { localStorage.setItem('ll_custom_levels', JSON.stringify(customLevels)); } catch {} }, [customLevels]);
+      useEffect(() => { try { localStorage.setItem('ll_field_notes', JSON.stringify(fieldNotes)); } catch {} }, [fieldNotes]);
+      useEffect(() => { setJournalMode(negativeMode ? 'negative' : 'normal'); }, [negativeMode]);
+
+      const allWorldsMap = useMemo(() => {
+        const map = { ...WORLDS };
+        customLevels.forEach((cl) => { map[cl.id] = cl; });
+        return map;
+      }, [customLevels]);
+
+      const activeWorldId = negativeMode
+        ? NEGATIVE_LEVELS[negLevelIdx % NEGATIVE_LEVELS.length]
+        : autoDailyLevel
+          ? BACKROOMS_LEVELS[(new Date().getDate() + dailyOffset) % BACKROOMS_LEVELS.length]
+          : worldId;
+      const world = allWorldsMap[activeWorldId] || WORLDS.cosmos;
+      const activeCompanion = getCompanionForWorld(activeWorldId, negativeMode);
+
+      const completedCount = tasks.filter((t) => t.done).length;
+      const progress = tasks.length ? completedCount / tasks.length : 0;
+
+      const filteredTasks = useMemo(() => {
+        if (taskFilter === 'To Do') return tasks.filter((t) => !t.done);
+        if (taskFilter === 'Done') return tasks.filter((t) => t.done);
+        if (taskFilter === 'Top 3') return tasks.filter((t) => t.top3);
+        return tasks;
+      }, [tasks, taskFilter]);
+
+      const filteredWorlds = useMemo(() => {
+        const q = worldSearch.trim().toLowerCase();
+        return Object.values(allWorldsMap).filter((w) =>
+          !q || w.name.toLowerCase().includes(q) || (w.subtitle || '').toLowerCase().includes(q)
+        );
+      }, [worldSearch, allWorldsMap]);
+
+      const handlePhotoUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => setCPhoto(String(reader.result || ''));
+        reader.readAsDataURL(file);
+      };
+
+      const toggleCreatorProp = (prop) => {
+        setCProps((prev) => (prev.includes(prop) ? prev.filter((p) => p !== prop) : [...prev, prop]));
+      };
+
+      const rollRandomSpark = () => {
+        const shuffled = [...LIMINAL_PROPS].sort(() => 0.5 - Math.random());
+        setCProps(shuffled.slice(0, 3));
+        setSparkPrompt(SPARK_PROMPTS[Math.floor(Math.random() * SPARK_PROMPTS.length)]);
+        playSoftChime(620, 0.14, muted);
+      };
+
+      const saveCustomLevel = (e) => {
+        e.preventDefault();
+        if (!cName.trim()) return;
+        const newId = `custom_${Date.now()}`;
+        const newLvl = {
+          id: newId,
+          name: cName.trim(),
+          subtitle: `${cClass} • ${cSubtitle.trim() || 'Custom Level'}`,
+          skyTop: cSkyTop,
+          skyBot: cSkyBot,
+          accent: cAccent,
+          door: '#FFFFFF',
+          isCustom: true,
+          props: cProps,
+          photo: cPhoto,
+          lore: cLore.trim(),
+        };
+        setCustomLevels((prev) => [newLvl, ...prev]);
+        setNegativeMode(false);
+        setAutoDailyLevel(false);
+        setWorldId(newId);
+        setShowCreator(false);
+        setCName('');
+        setCSubtitle('');
+        setCLore('');
+        setCPhoto('');
+        setSparkPrompt('');
+        playSoftChime(680, 0.18, muted);
+      };
+
+      const toggleTask = (id) => {
+        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+        playSoftChime(580, 0.14, muted);
+      };
+
+      const triggerTransition = (fn) => {
+        if (calmMode) {
+          fn();
+          return;
+        }
+        setGlitching(true);
+        setTimeout(() => {
+          fn();
+          setTimeout(() => setGlitching(false), 180);
+        }, 120);
+      };
+
+      const saveNegEntry = (e) => {
+        e.preventDefault();
+        if (!negDraft.trim()) return;
+        const stamp = `${selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        setNegEntries((prev) => [
+          { id: Date.now(), date: stamp, text: negDraft.trim() },
+          ...prev,
+        ]);
+        setNegDraft('');
+        playSoftChime(310, 0.2, muted);
+      };
+
+      const saveStdEntry = (e) => {
+        e.preventDefault();
+        if (!stdDraft.trim()) return;
+        const stamp = `${selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        setStdEntries((prev) => [
+          { id: Date.now(), date: stamp, text: stdDraft.trim() },
+          ...prev,
+        ]);
+        setStdDraft('');
+        playSoftChime(580, 0.16, muted);
+      };
+
+      const addArchiveItem = (e) => {
+        e.preventDefault();
+        if (!archTitle.trim()) return;
+        const spineColors = ['#2B4C7E', '#8C7B3B', '#4A1D24', '#1F4A4C', '#4A2538', '#312E81'];
+        setArchive((prev) => [{
+          id: Date.now(),
+          title: archTitle.trim(),
+          type: archType,
+          status: archStatus,
+          story: 5,
+          art: 5,
+          fear: archFear,
+          spoiler: archSpoiler.trim(),
+          color: spineColors[prev.length % spineColors.length],
+        }, ...prev]);
+        setArchTitle('');
+        setArchSpoiler('');
+        playSoftChime(540, 0.14, muted);
+      };
+
+      const navItems = [
+        { id: 'home', label: 'Home' },
+        { id: 'calendar', label: 'Calendar' },
+        { id: 'journal', label: 'Journal' },
+        { id: 'archive', label: 'Archive' },
+        { id: 'worlds', label: 'Worlds' },
+      ];
+
+      return (
+        <div className="min-h-screen flex flex-col md:flex-row pb-24 md:pb-6" style={{ background: `linear-gradient(160deg, ${world.skyTop}, #0B0D14 75%)` }}>
+          {!calmMode && styleMode === 'painterly' && <div className="grain-overlay" />}
+          {!calmMode && styleMode === 'pixel' && <div className="scanline-overlay" />}
+          {glitching && <div className="glitch-flash" />}
+
+          {/* Desktop / iPad Left Rail */}
+          <aside className="hidden md:flex flex-col w-56 p-4 border-r border-white/10 bg-black/25 backdrop-blur-md shrink-0 justify-between">
+            <div className="space-y-6">
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-widest opacity-60">Each day is a level</div>
+                <h1 className="text-xl font-bold mt-1" style={{ fontFamily: 'var(--font-head)', color: world.accent }}>Liminal Log</h1>
+              </div>
+              <nav className="space-y-1.5">
+                {navItems.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id)}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${activeTab === item.id ? 'bg-white/15 text-white' : 'text-white/65 hover:bg-white/5'}`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+            </div>
+            <div className="space-y-2 text-xs">
+              <button onClick={() => setCalmMode((c) => !c)} className="w-full py-2 rounded-xl bg-white/10 font-mono">
+                Calm Mode: {calmMode ? 'ON' : 'OFF'}
+              </button>
+              <button onClick={() => setMuted((m) => !m)} className="w-full py-2 rounded-xl bg-white/10 font-mono">
+                Audio: {muted ? 'MUTED' : 'ON'}
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <div className="flex-1 max-w-4xl w-full mx-auto p-4 space-y-4">
+            {/* Top Controls */}
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-mono opacity-80" style={{ color: world.accent }}>
+                  {formattedSelectedDate}
+                </div>
+                <div className="text-[10px] font-mono opacity-65">
+                  {negativeMode ? 'NEGATIVE LEVEL' : (autoDailyLevel ? 'DAILY AUTO' : 'PINNED WORLD')} • {completedCount}/{tasks.length} Done
+                </div>
+                <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-head)', color: world.accent }}>
+                  {world.name}
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={() => triggerTransition(() => setNegativeMode((n) => !n))}
+                  className="px-3 py-1.5 rounded-xl text-xs font-mono border border-white/15"
+                  style={{ backgroundColor: negativeMode ? '#7F1D1D' : 'rgba(255,255,255,0.08)' }}
+                >
+                  {negativeMode ? 'Exit Void' : 'Negative Level'}
+                </button>
+                <button
+                  onClick={() => triggerTransition(() => negativeMode ? setNegLevelIdx((i) => i + 1) : setDailyOffset((d) => d + 1))}
+                  className="px-3 py-1.5 rounded-xl text-xs font-mono bg-white/10 border border-white/15"
+                >
+                  Next Level →
+                </button>
+                <button
+                  onClick={() => triggerTransition(() => setStyleMode((m) => (m === 'vector' ? 'painterly' : m === 'painterly' ? 'pixel' : 'vector')))}
+                  className="px-3 py-1.5 rounded-xl text-xs font-mono bg-white/10 border border-white/15 capitalize"
+                >
+                  {styleMode}
+                </button>
+              </div>
+            </header>
+
+            <main className="space-y-4">
+              {/* HOME TAB */}
+              {activeTab === 'home' && (
+                <div className="space-y-4">
+                  <LivingSceneCanvas
+                    world={world}
+                    progress={progress}
+                    calmMode={calmMode}
+                    negativeMode={negativeMode}
+                    onTapScene={() => playSoftChime(440, 0.1, muted)}
+                  />
+                  {negativeMode ? (
+                    <CuteSmiley
+                      quote={SMILEY_QUOTES[smileyIdx % SMILEY_QUOTES.length]}
+                      onTap={() => {
+                        setSmileyIdx((i) => i + 1);
+                        playSoftChime(320, 0.18, muted);
+                      }}
+                    />
+                  ) : (
+                    <ChibiCompanionCard
+                      companion={activeCompanion}
+                      quoteIdx={companionQuoteIdx}
+                      onTap={() => {
+                        setCompanionQuoteIdx((i) => i + 1);
+                        playSoftChime(520, 0.14, muted);
+                      }}
+                    />
+                  )}
+
+                  {/* Level Field Notes (Wiki Research Log) */}
+                  <div className="ll-card p-3.5 space-y-2" style={{ backgroundColor: 'var(--bg-card)' }}>
+                    <button
+                      onClick={() => setShowFieldNotes((s) => !s)}
+                      className="w-full flex items-center justify-between text-left"
+                    >
+                      <span className="text-xs font-mono uppercase opacity-80" style={{ color: world.accent }}>
+                        Level Field Notes • {world.name}
+                      </span>
+                      <span className="text-[11px] font-mono opacity-60">{showFieldNotes ? 'Hide ▲' : 'Log Wiki / Podcast Notes ▼'}</span>
+                    </button>
+                    {showFieldNotes && (
+                      <div className="space-y-2 pt-1">
+                        {world.photo && (
+                          <img src={world.photo} alt={world.name} className="w-full h-36 object-cover rounded-xl border border-white/10" />
+                        )}
+                        {world.props?.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {world.props.map((p) => (
+                              <span key={p} className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10">{p}</span>
+                            ))}
+                          </div>
+                        )}
+                        <textarea
+                          rows="3"
+                          value={fieldNotes[world.id] ?? world.lore ?? ''}
+                          onChange={(e) => setFieldNotes((prev) => ({ ...prev, [world.id]: e.target.value }))}
+                          placeholder={`Write your own lore, podcast notes, entities spotted, or feelings about ${world.name}...`}
+                          className="w-full p-2.5 text-xs rounded-xl bg-black/40 border border-white/10 outline-none resize-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Hydration & Mood Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="ll-card p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono uppercase opacity-70">Hydration</span>
+                        <div className="flex gap-1 text-[10px] font-mono">
+                          <button onClick={() => setDrinkType('water')} className={`px-2 py-0.5 rounded ${drinkType === 'water' ? 'bg-sky-400 text-black font-bold' : 'bg-white/10'}`}>Water</button>
+                          <button onClick={() => setDrinkType('almond')} className={`px-2 py-0.5 rounded ${drinkType === 'almond' ? 'bg-amber-300 text-black font-bold' : 'bg-white/10'}`}>Almond</button>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-16 rounded-xl border border-white/25 overflow-hidden relative bg-black/30">
+                          <div
+                            className="absolute bottom-0 left-0 right-0 transition-all duration-300"
+                            style={{
+                              height: `${Math.min(100, (waterCount / waterGoal) * 100)}%`,
+                              backgroundColor: drinkType === 'almond' ? '#E8C57B' : '#7DD3FC',
+                            }}
+                          />
+                        </div>
+                        <div className="flex-1">
+                          <div className="text-lg font-bold">{waterCount} / {waterGoal} glasses</div>
+                          <div className="flex gap-2 mt-1.5">
+                            <button onClick={() => { setWaterCount((c) => c + 1); playSoftChime(600, 0.12, muted); }} className="px-3 py-1 rounded-lg text-xs font-bold bg-white/15">+ Pour</button>
+                            <button onClick={() => setWaterCount((c) => Math.max(0, c - 1))} className="px-2.5 py-1 rounded-lg text-xs bg-white/5">-</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="ll-card p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono uppercase opacity-70">Mood Signal</span>
+                        <span className="text-xs font-mono">{mood}/5 bars</span>
+                      </div>
+                      <div className="flex items-end gap-1.5 h-8">
+                        {[1, 2, 3, 4, 5].map((b) => (
+                          <button
+                            key={b}
+                            onClick={() => setMood(b)}
+                            className="flex-1 rounded-sm transition-all"
+                            style={{
+                              height: `${b * 20}%`,
+                              backgroundColor: b <= mood ? world.accent : 'rgba(255,255,255,0.12)',
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-mono">
+                        <span className="opacity-70">Energy:</span>
+                        <input type="range" min="0" max="100" value={energy} onChange={(e) => setEnergy(Number(e.target.value))} className="flex-1 accent-emerald-400" />
+                        <span>{energy}%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* JOURNAL (DUAL MODE: COZY STANDARD vs NEGATIVE DARK CORNER) */}
+              {activeTab === 'journal' && (
+                <div className="space-y-4">
+                  <div
+                    className="ll-card p-5 space-y-4"
+                    style={{ backgroundColor: journalMode === 'negative' ? 'rgba(12, 12, 18, 0.92)' : 'var(--bg-card)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className={`text-xs font-mono uppercase ${journalMode === 'negative' ? 'text-pink-400' : 'opacity-70'}`}>
+                          {journalMode === 'negative' ? 'Private Dark Corner' : 'Cozy Daily Log'}
+                        </div>
+                        <h2 className="text-2xl font-bold mt-0.5" style={{ fontFamily: 'var(--font-head)', color: journalMode === 'negative' ? '#FFFFFF' : world.accent }}>
+                          {journalMode === 'negative' ? 'Negative Journal' : 'Standard Journal'}
+                        </h2>
+                      </div>
+                      <div className="flex gap-1 text-xs font-mono">
+                        <button
+                          onClick={() => setJournalMode('normal')}
+                          className={`px-3 py-1.5 rounded-xl border border-white/15 ${journalMode === 'normal' ? 'bg-white/20 text-white font-bold' : 'bg-white/5 opacity-70'}`}
+                        >
+                          Normal
+                        </button>
+                        <button
+                          onClick={() => setJournalMode('negative')}
+                          className={`px-3 py-1.5 rounded-xl border border-white/15 ${journalMode === 'negative' ? 'bg-pink-500/30 text-pink-200 font-bold border-pink-400/50' : 'bg-white/5 opacity-70'}`}
+                        >
+                          Dark Corner
+                        </button>
+                      </div>
+                    </div>
+
+                    {journalMode === 'negative' ? (
+                      <>
+                        <CuteSmiley
+                          quote={SMILEY_QUOTES[smileyIdx % SMILEY_QUOTES.length]}
+                          onTap={() => setSmileyIdx((i) => i + 1)}
+                        />
+                        <form onSubmit={saveNegEntry} className="space-y-2">
+                          <textarea
+                            rows="3"
+                            value={negDraft}
+                            onChange={(e) => setNegDraft(e.target.value)}
+                            placeholder="Vent about a rough, gloomy, or frustrating day here. No guilt, autosaves locally..."
+                            className="w-full p-3 text-sm rounded-xl bg-black/50 border border-white/10 outline-none resize-none"
+                          />
+                          <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-pink-500 text-black">
+                            Save Dark Entry
+                          </button>
+                        </form>
+                        <div className="space-y-2">
+                          {negEntries.map((entry) => (
+                            <div key={entry.id} className="p-3.5 rounded-xl bg-black/40 border border-white/10">
+                              <div className="text-[10px] font-mono opacity-50 mb-1">{entry.date}</div>
+                              <div className="text-sm text-white/90">{entry.text}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <ChibiCompanionCard
+                          companion={activeCompanion || COMPANIONS.dozedoor}
+                          quoteIdx={companionQuoteIdx}
+                          onTap={() => setCompanionQuoteIdx((i) => i + 1)}
+                        />
+                        <form onSubmit={saveStdEntry} className="space-y-2">
+                          <textarea
+                            rows="3"
+                            value={stdDraft}
+                            onChange={(e) => setStdDraft(e.target.value)}
+                            placeholder="Capture cozy memories, tiny wins, or notes from today's level..."
+                            className="w-full p-3 text-sm rounded-xl bg-black/30 border border-white/10 outline-none resize-none"
+                          />
+                          <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold" style={{ backgroundColor: world.accent, color: '#0B0D14' }}>
+                            Save Entry
+                          </button>
+                        </form>
+                        <div className="space-y-2">
+                          {stdEntries.map((entry) => (
+                            <div key={entry.id} className="p-3.5 rounded-xl bg-black/25 border border-white/10">
+                              <div className="text-[10px] font-mono opacity-50 mb-1">{entry.date}</div>
+                              <div className="text-sm text-white/90">{entry.text}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* CALENDAR & LEVEL MAP */}
+              {activeTab === 'calendar' && (
+                <div className="ll-card p-5 space-y-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-mono opacity-70 uppercase">{MONTHS[selectedDate.getMonth()]} {selectedDate.getFullYear()}</div>
+                      <h2 className="text-2xl font-bold mt-0.5" style={{ fontFamily: 'var(--font-head)', color: world.accent }}>Mood Calendar & Level Map</h2>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1))}
+                        className="px-2.5 py-1 rounded-lg text-xs font-mono bg-white/10"
+                      >
+                        ←
+                      </button>
+                      <button
+                        onClick={() => setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1))}
+                        className="px-2.5 py-1 rounded-lg text-xs font-mono bg-white/10"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </div>
+                  <div className="text-xs font-mono opacity-80" style={{ color: world.accent }}>
+                    Selected: {formattedSelectedDate}
+                  </div>
+                  <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-mono opacity-60">
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i}>{d}</div>)}
+                  </div>
+                  <div className="grid grid-cols-7 gap-2">
+                    {Array.from({ length: daysInSelectedMonth }, (_, i) => {
+                      const day = i + 1;
+                      const isSelected = day === selectedDate.getDate();
+                      const lw = WORLDS[BACKROOMS_LEVELS[day % BACKROOMS_LEVELS.length]];
+                      return (
+                        <button
+                          key={day}
+                          onClick={() => {
+                            setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), day));
+                            setNegativeMode(false);
+                            setAutoDailyLevel(false);
+                            setWorldId(lw.id);
+                            playSoftChime(520, 0.1, muted);
+                          }}
+                          className="p-2 rounded-xl border text-center transition active:scale-95"
+                          style={{
+                            background: `linear-gradient(135deg, ${lw.skyTop}, ${lw.skyBot})`,
+                            borderColor: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.12)',
+                            borderWidth: isSelected ? '2px' : '1px',
+                          }}
+                        >
+                          <div className="text-xs font-bold">{day}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* WORLDS GALLERY (100+ THEMES + WORLD CREATION LOG) */}
+              {activeTab === 'worlds' && (
+                <div className="ll-card p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-mono opacity-70 uppercase">{Object.keys(allWorldsMap).length} Total Levels</div>
+                      <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-head)', color: world.accent }}>Worlds & Creator</h2>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setShowCreator((s) => !s)}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold"
+                        style={{ backgroundColor: world.accent, color: '#0B0D14' }}
+                      >
+                        {showCreator ? 'Close Creator' : '+ Create Level'}
+                      </button>
+                      <input
+                        type="text"
+                        value={worldSearch}
+                        onChange={(e) => setWorldSearch(e.target.value)}
+                        placeholder="Search levels..."
+                        className="px-3 py-1.5 text-xs rounded-xl bg-black/30 border border-white/10 outline-none w-36"
+                      />
+                    </div>
+                  </div>
+
+                  {showCreator && (
+                    <form onSubmit={saveCustomLevel} className="p-3.5 rounded-2xl bg-black/45 border border-white/15 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-mono uppercase" style={{ color: world.accent }}>World Creation Log</span>
+                        <button type="button" onClick={rollRandomSpark} className="px-2.5 py-1 rounded-lg text-[10px] font-mono bg-white/10 border border-white/15">
+                          Random Spark
+                        </button>
+                      </div>
+                      {sparkPrompt && <div className="text-[11px] italic opacity-80 bg-white/5 p-2 rounded-lg">{sparkPrompt}</div>}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Level Name / Number (e.g. Level 999)" className="px-3 py-2 text-xs rounded-xl bg-black/40 border border-white/10 outline-none" />
+                        <select value={cClass} onChange={(e) => setCClass(e.target.value)} className="px-2 py-2 text-xs rounded-xl bg-black/40 border border-white/10 outline-none">
+                          {SURVIVAL_CLASSES.map((sc) => <option key={sc} value={sc} className="bg-slate-900">{sc}</option>)}
+                        </select>
+                        <input type="text" value={cSubtitle} onChange={(e) => setCSubtitle(e.target.value)} placeholder="Short vibe (e.g. Endless arcade haze)" className="px-3 py-2 text-xs rounded-xl bg-black/40 border border-white/10 outline-none" />
+                        <label className="px-3 py-2 text-xs rounded-xl bg-black/40 border border-white/10 cursor-pointer flex items-center justify-between">
+                          <span className="opacity-75 truncate">{cPhoto ? 'Photo attached' : 'Upload level photo...'}</span>
+                          <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px] font-mono">
+                        <label className="flex items-center gap-1">Sky <input type="color" value={cSkyTop} onChange={(e) => setCSkyTop(e.target.value)} className="w-6 h-6 bg-transparent" /></label>
+                        <label className="flex items-center gap-1">Floor <input type="color" value={cSkyBot} onChange={(e) => setCSkyBot(e.target.value)} className="w-6 h-6 bg-transparent" /></label>
+                        <label className="flex items-center gap-1">Accent <input type="color" value={cAccent} onChange={(e) => setCAccent(e.target.value)} className="w-6 h-6 bg-transparent" /></label>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-mono uppercase opacity-65">Liminal Props & Elements (tap to add)</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {LIMINAL_PROPS.map((prop) => {
+                            const active = cProps.includes(prop);
+                            return (
+                              <button
+                                key={prop}
+                                type="button"
+                                onClick={() => toggleCreatorProp(prop)}
+                                className={`px-2 py-1 rounded-full text-[10px] font-mono border transition ${active ? 'bg-white/25 border-white/40 text-white font-bold' : 'bg-white/5 border-white/10 opacity-70'}`}
+                              >
+                                {prop}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <textarea rows="2" value={cLore} onChange={(e) => setCLore(e.target.value)} placeholder="Write the lore, entities, or exits for this level..." className="w-full p-2.5 text-xs rounded-xl bg-black/40 border border-white/10 outline-none resize-none" />
+                      <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold" style={{ backgroundColor: cAccent, color: '#0B0D14' }}>
+                        Save Custom Level
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[68vh] overflow-y-auto pr-1">
+                    {filteredWorlds.map((w) => {
+                      const isNeg = NEGATIVE_LEVELS.includes(w.id);
+                      const isActive = w.id === activeWorldId;
+                      return (
+                        <button
+                          key={w.id}
+                          onClick={() => triggerTransition(() => {
+                            if (isNeg) { setNegativeMode(true); setNegLevelIdx(NEGATIVE_LEVELS.indexOf(w.id)); }
+                            else { setNegativeMode(false); setAutoDailyLevel(false); setWorldId(w.id); }
+                            setActiveTab('home');
+                          })}
+                          className="p-3 rounded-xl text-left border transition-transform active:scale-95 flex flex-col justify-between h-24"
+                          style={{
+                            background: `linear-gradient(135deg, ${w.skyTop}, ${w.skyBot})`,
+                            borderColor: isActive ? w.accent : (isNeg ? 'rgba(255,77,109,0.4)' : 'rgba(255,255,255,0.14)'),
+                          }}
+                        >
+                          <div className="flex justify-between items-start">
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40" style={{ color: w.accent }}>
+                              {w.isCustom ? 'MINE' : (isNeg ? 'NEG' : 'LVL')}
+                            </span>
+                            {isActive && <span className="text-[10px] font-bold">●</span>}
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold truncate drop-shadow">{w.name}</div>
+                            <div className="text-[10px] opacity-75 truncate">{w.subtitle}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* ARCHIVE (VHS & BOOK SHELVES) */}
+              {activeTab === 'archive' && (
+                <div className="ll-card p-5 space-y-4" style={{ backgroundColor: 'var(--bg-card)' }}>
+                  <div>
+                    <div className="text-xs font-mono opacity-70 uppercase">VHS & Book Shelf</div>
+                    <h2 className="text-2xl font-bold mt-0.5" style={{ fontFamily: 'var(--font-head)', color: world.accent }}>The Archive</h2>
+                  </div>
+                  <div className="flex items-end gap-1.5 p-3 rounded-xl bg-black/40 border border-white/10 overflow-x-auto min-h-[76px]">
+                    {archive.map((item) => (
+                      <div key={item.id} title={`${item.title} (${item.type})`} className="w-7 h-16 rounded-sm flex items-center justify-center shrink-0 border border-white/20 shadow-md" style={{ backgroundColor: item.color }}>
+                        <span className="text-[8px] font-mono text-white/90 -rotate-90 whitespace-nowrap truncate max-w-[52px]">{item.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={addArchiveItem} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="text" value={archTitle} onChange={(e) => setArchTitle(e.target.value)} placeholder="Title (book, manga, game)..." className="px-3 py-2 text-xs rounded-xl bg-black/30 border border-white/10 outline-none" />
+                    <div className="flex gap-2">
+                      <select value={archType} onChange={(e) => setArchType(e.target.value)} className="flex-1 px-2 py-2 text-xs rounded-xl bg-black/30 border border-white/10 outline-none">
+                        {['Book', 'Manga', 'Manhwa', 'Game'].map((t) => <option key={t} value={t} className="bg-slate-900">{t}</option>)}
+                      </select>
+                      <select value={archStatus} onChange={(e) => setArchStatus(e.target.value)} className="flex-1 px-2 py-2 text-xs rounded-xl bg-black/30 border border-white/10 outline-none">
+                        {['Wishlist', 'In Progress', 'Finished', 'Dropped'].map((s) => <option key={s} value={s} className="bg-slate-900">{s}</option>)}
+                      </select>
+                    </div>
+                    <input type="text" value={archSpoiler} onChange={(e) => setArchSpoiler(e.target.value)} placeholder="Optional spoiler note (blurred)..." className="px-3 py-2 text-xs rounded-xl bg-black/30 border border-white/10 outline-none" />
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono opacity-75">Fear: {archFear}/5</span>
+                      <input type="range" min="1" max="5" value={archFear} onChange={(e) => setArchFear(Number(e.target.value))} className="flex-1 accent-red-400" />
+                      <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold" style={{ backgroundColor: world.accent, color: '#0B0D14' }}>Save</button>
+                    </div>
+                  </form>
+                  <div className="space-y-2.5">
+                    {archive.map((item) => (
+                      <div key={item.id} className="p-3.5 rounded-xl bg-black/30 border border-white/10 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <div className="font-bold text-sm">{item.title}</div>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10">{item.type} • {item.status}</span>
+                        </div>
+                        <div className="text-[11px] font-mono opacity-75">Story {item.story}/5 • Art {item.art}/5 • Fear {item.fear}/5</div>
+                        {item.spoiler && (
+                          <button onClick={() => setRevealedSpoilers((p) => ({ ...p, [item.id]: !p[item.id] }))} className="text-xs text-left w-full p-2 rounded-lg bg-black/40 border border-white/5">
+                            <span className={revealedSpoilers[item.id] ? '' : 'blur-sm select-none'}>{item.spoiler}</span>
+                            {!revealedSpoilers[item.id] && <span className="ml-2 text-[10px] font-mono opacity-60">(tap to reveal)</span>}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
+
+          {/* Phone Bottom Dock */}
+          <nav className="md:hidden fixed bottom-3 left-3 right-3 z-50 flex items-center justify-around px-2 py-2 rounded-2xl bg-black/80 backdrop-blur-xl border border-white/15">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-mono transition ${activeTab === item.id ? 'bg-white/20 text-white font-bold' : 'text-white/60'}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
